@@ -1,0 +1,46 @@
+name: IssueRadar
+
+on:
+  workflow_dispatch:
+  schedule:
+    # GitHub scheduled workflows may be delayed; this is not a real-time guarantee.
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issueradar
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Restore IssueRadar SQLite state
+        uses: actions/cache/restore@v4
+        with:
+          path: data/issueradar.sqlite3
+          key: issueradar-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            issueradar-state-
+      - name: Run IssueRadar
+        env:
+          GITHUB_TOKEN: ${{ secrets.ISSUERADAR_GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_REPOS: ${{ vars.GITHUB_REPOS }}
+        run: python run_once.py
+
+      - name: Save IssueRadar SQLite state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/issueradar.sqlite3
+          key: issueradar-state-${{ github.run_id }}-${{ github.run_attempt }}
